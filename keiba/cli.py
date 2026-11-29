@@ -7,6 +7,7 @@
     keiba evaluate --test-start 2026-01-01
     keiba predict --date 2026-09-26 --bankroll 100000
     keiba backtest --start 2026-01-01
+    keiba arima --condition 重 --sims 20000   # 有馬記念シミュレーター
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backtest, db, importer, model, sample_data
+from keiba import arima, backtest, db, importer, model, sample_data
 from keiba.features import build_features
 
 
@@ -229,6 +230,32 @@ def cmd_predict(args: argparse.Namespace) -> None:
     print("※ オッズは締切直前まで変わるため、購入前に最新オッズで再計算してください")
 
 
+def cmd_arima(args: argparse.Namespace) -> None:
+    if args.template:
+        arima.default_field().to_csv(args.template, index=False, encoding="utf-8-sig")
+        print(f"出走表のひな形を出力しました: {args.template} (書き換えて --field で読み込む)")
+        return
+    field = pd.read_csv(args.field) if args.field else arima.default_field()
+    try:
+        res = arima.simulate(field, args.condition, args.sims, args.seed)
+    except ValueError as e:
+        sys.exit(str(e))
+    out = arima.summarize(res)
+    print(f"有馬記念 中山芝2500m {args.condition}  {res.n_sims:,} 回シミュレーション"
+          + ("" if args.field else "  (架空の出走馬)"))
+    print(_pad("印", 3) + _pad("枠", 3) + _pad("番", 3) + _pad("馬名", 20) + _pad("脚質", 6)
+          + _pad("勝率", 8, True) + _pad("連対率", 8, True) + _pad("複勝率", 8, True) + _pad("想定オッズ", 11, True))
+    for _, r in out.iterrows():
+        odds = "" if pd.isna(r["想定オッズ"]) else f"{r['想定オッズ']:.1f}"
+        print(_pad(r["印"], 3) + _pad(r["枠番"], 3) + _pad(r["馬番"], 3) + _pad(r["馬名"], 20) + _pad(r["脚質"], 6)
+              + _pad(f"{r['勝率']:.1%}", 8, True) + _pad(f"{r['連対率']:.1%}", 8, True)
+              + _pad(f"{r['複勝率']:.1%}", 8, True) + _pad(odds, 11, True))
+    pace = arima.pace_summary(res)
+    print("ペース: " + " / ".join(f"{p} {r:.0%}" for p, r in zip(pace["ペース"], pace["発生率"])))
+    combo = arima.combo_table(res, "三連複", 5)
+    print("三連複 上位: " + "  ".join(f"{c} ({p:.1%})" for c, p in zip(combo["組み合わせ"], combo["確率"])))
+
+
 def _add_strategy_args(s: argparse.ArgumentParser) -> None:
     d = backtest.Strategy()
     s.add_argument("--ev-threshold", type=float, default=d.ev_threshold, help="この期待値を超える馬を買う")
@@ -288,6 +315,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--bankroll", type=float, help="資金 (円). 指定すると推奨購入額を表示")
     _add_strategy_args(s)
     s.set_defaults(func=cmd_predict)
+
+    s = sub.add_parser("arima", help="有馬記念シミュレーター (DB・モデル不要)")
+    s.add_argument("--field", help="出走表 CSV (列: 馬名, 性別, 年齢, 脚質, 能力, スタミナ, 瞬発力, 道悪, 調子, 単勝オッズ)")
+    s.add_argument("--template", help="出走表のひな形 CSV を出力するパス")
+    s.add_argument("--condition", choices=arima.CONDITIONS, default="良", help="馬場状態")
+    s.add_argument("--sims", type=int, default=10_000, help="シミュレーション回数")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_arima)
     return p
 
 

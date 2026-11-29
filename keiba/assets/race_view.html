@@ -139,7 +139,7 @@ const modeLabel = (r) => r.mode === "replay" ? "結果リプレイ" : "予想シ
 // ------------------------------------------------------------ コース形状
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 const LANES = 5;
-const C_M = 1900;                 // コース 1 周の長さ (m, 表示用の共通値)
+const C_M = 1900;                 // コース 1 周の長さ (m, 表示用の共通値. 台本に lap_m があればそちら)
 let G = null;                     // 描画用のジオメトリ (px)
 
 function layout() {
@@ -175,7 +175,7 @@ function pointAt(u, off) {
 }
 // 走行距離 (m) → コース上の位置 u (px). ゴールはホームストレッチの 85% 地点
 const finishU = () => G.Ls * 0.85;
-const uOf = (meters) => finishU() - (D - meters) / C_M * G.L;
+const uOf = (meters) => finishU() - (D - meters) / (RACE.lap_m || C_M) * G.L;
 
 function tracePath(off) {
   ctx.beginPath();

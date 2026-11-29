@@ -18,6 +18,8 @@ from keiba import backtest, db, importer, model, race_anim, sample_data
 from keiba.calibration import reliability_table
 from keiba.features import build_features
 
+import arima_tab  # 有馬記念タブ (app.py と同じフォルダ)
+
 # 参照パレット (dataviz スキルで検証済み). 系列は固定順で割り当てる
 SERIES = {"較正後": "#2a78d6", "市場(オッズ)": "#eb6834", "モデル単体": "#1baf7a"}
 POSITIVE, NEGATIVE = "#2a78d6", "#e34948"
@@ -84,13 +86,23 @@ with st.sidebar:
             except importer.ImportErrorWithDetail as ex:
                 st.error(str(ex))
 
+tab_pred, tab_live, tab_bt, tab_eval, tab_arima = st.tabs(
+    ["レース予想", "レース実況", "バックテスト", "モデル評価", "🎄 有馬記念"])
+
+# 有馬記念シミュレーターは DB もモデルも使わないので先に描く
+with tab_arima:
+    arima_tab.render()
+
 if not db_path.exists():
-    st.info("左の「データ投入」から合成データを生成するか、CSV を取り込んでください。")
+    with tab_pred:
+        st.info("左の「データ投入」から合成データを生成するか、CSV を取り込んでください。"
+                "(「🎄 有馬記念」タブはデータなしで使えます)")
     st.stop()
 
 features = load_features(str(db_path), _mtime(db_path))
 if features.empty:
-    st.info("DB にデータがありません。")
+    with tab_pred:
+        st.info("DB にデータがありません。")
     st.stop()
 
 with st.sidebar:
@@ -105,7 +117,6 @@ with st.sidebar:
 
 win_model = load_model(str(model_path), _mtime(model_path))
 
-tab_pred, tab_live, tab_bt, tab_eval = st.tabs(["レース予想", "レース実況", "バックテスト", "モデル評価"])
 
 
 # ---------------------------------------------------------------- レース予想
